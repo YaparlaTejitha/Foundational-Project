@@ -61,17 +61,18 @@ async function handleAddTransaction(event) {
   setFormError("");
 
   try {
-    const response = await fetch("/api/transactions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(transaction),
-    });
+    const response = await fetch("http://127.0.0.1:5000/api/transactions", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(transaction),
+});
 
-    const result = await response.json();
+const responseText = await response.text();
 
-    if (!response.ok) {
-      throw new Error(result.error || "Could not save the transaction.");
-    }
+console.log("Response status:", response.status);
+console.log("Response body:", responseText);
+
+const result = JSON.parse(responseText);
 
     alert(
       `Prediction: ${result.prediction}\n` +

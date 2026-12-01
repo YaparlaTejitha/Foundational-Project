@@ -12,7 +12,9 @@ from werkzeug.security import generate_password_hash, check_password_hash
 import os
 import pandas as pd
 import requests
+from flask_cors import CORS
 app = Flask(__name__)
+CORS(app)
 
 app.config.update(
     SECRET_KEY=os.environ.get("AEGISAI_SECRET_KEY", "dev-secret-change-before-deployment"),
@@ -292,7 +294,7 @@ def create_transaction():
     customer = payload.get("customer")
     method = payload.get("method")
     amount = payload.get("amount")
-    sample_type = payload.get("sample_type", "LEGITIMATE")
+    
 
     if not isinstance(customer, str) or not customer.strip() or len(customer.strip()) > 40:
         return jsonify({"error": "Enter a valid customer ID."}), 400
@@ -303,11 +305,9 @@ def create_transaction():
     if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
         return jsonify({"error": "Amount must be a positive whole number."}), 400
 
-    if sample_type not in {"LEGITIMATE", "FRAUD"}:
-        return jsonify({"error": "Choose a valid demo sample."}), 400
 
     try:
-        result = get_dataset_prediction(sample_type)
+        result = get_dataset_prediction()
 
     except requests.RequestException:
         return jsonify({
@@ -396,7 +396,6 @@ def create_transaction():
         "risk_score": risk_score,
         "risk_level": risk_level,
         "threshold": threshold,
-        "dataset_sample_type": sample_type,
         "message": "Transaction and AI prediction saved successfully."
     })
 
