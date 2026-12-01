@@ -45,6 +45,7 @@ function Transactions() {
   }, [refreshKey]);
 
   
+
 async function handleAddTransaction(event) {
   event.preventDefault();
 
@@ -62,19 +63,40 @@ async function handleAddTransaction(event) {
 
   try {
     const response = await fetch("http://127.0.0.1:5000/api/transactions", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(transaction),
-});
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(transaction),
+    });
 
-const responseText = await response.text();
+    const responseText = await response.text();
 
-console.log("Response status:", response.status);
-console.log("Response body:", responseText);
+    console.log("Response status:", response.status);
+    console.log("Response body:", responseText);
 
-const result = JSON.parse(responseText);
+    let result = {};
+
+    if (responseText.trim()) {
+      try {
+        result = JSON.parse(responseText);
+      } catch {
+        throw new Error("Backend returned an invalid JSON response.");
+      }
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        result.error || `Transaction failed (${response.status}).`
+      );
+    }
+
+    if (!responseText.trim()) {
+      throw new Error(
+        "Backend returned an empty response. Check the Flask terminal before retrying."
+      );
+    }
 
     alert(
+      `Transaction saved successfully!\n\n` +
       `Prediction: ${result.prediction}\n` +
       `Fraud Probability: ${(result.fraud_probability * 100).toFixed(2)}%\n` +
       `Risk Score: ${result.risk_score}`
@@ -85,11 +107,14 @@ const result = JSON.parse(responseText);
     setRefreshKey((key) => key + 1);
 
   } catch (submitError) {
-    setFormError(submitError.message || "Could not save the transaction.");
+    setFormError(
+      submitError.message || "Could not save the transaction."
+    );
   } finally {
     setSaving(false);
   }
 }
+
 
 
   async function handleStatusChange(transactionId, status) {
