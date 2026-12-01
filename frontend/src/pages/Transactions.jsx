@@ -44,39 +44,52 @@ function Transactions() {
     };
   }, [refreshKey]);
 
-  async function handleAddTransaction(event) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const values = new FormData(form);
-    const transaction = {
-      customer: values.get("customer").trim(),
-      amount: Number(values.get("amount")),
-      method: values.get("method"),
-      risk: Number(values.get("risk")),
-    };
+  
+async function handleAddTransaction(event) {
+  event.preventDefault();
 
-    setSaving(true);
-    setFormError("");
-    try {
-      const response = await fetch("/api/transactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(transaction),
-      });
-      const result = await response.json();
-      if (!response.ok) {
-        throw new Error(result.error || "Could not save the transaction.");
-      }
+  const form = event.currentTarget;
+  const values = new FormData(form);
 
-      form.reset();
-      setShowForm(false);
-      setRefreshKey((key) => key + 1);
-    } catch (submitError) {
-      setFormError(submitError.message || "Could not save the transaction.");
-    } finally {
-      setSaving(false);
+  const transaction = {
+    customer: values.get("customer").trim(),
+    amount: Number(values.get("amount")),
+    method: values.get("method"),
+  };
+
+  setSaving(true);
+  setFormError("");
+
+  try {
+    const response = await fetch("/api/transactions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(transaction),
+    });
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.error || "Could not save the transaction.");
     }
+
+    alert(
+      `Prediction: ${result.prediction}\n` +
+      `Fraud Probability: ${(result.fraud_probability * 100).toFixed(2)}%\n` +
+      `Risk Score: ${result.risk_score}`
+    );
+
+    form.reset();
+    setShowForm(false);
+    setRefreshKey((key) => key + 1);
+
+  } catch (submitError) {
+    setFormError(submitError.message || "Could not save the transaction.");
+  } finally {
+    setSaving(false);
   }
+}
+
 
   async function handleStatusChange(transactionId, status) {
     setStatusError("");
@@ -174,17 +187,23 @@ function Transactions() {
                 <option value="Net Banking">Net Banking</option>
               </select>
             </label>
-            <label>
-              Risk score (0–100)
-              <input name="risk" type="number" min="0" max="100" step="1" defaultValue="50" required />
-            </label>
+            
+
             <div className="transaction-form-actions">
               <button type="submit" disabled={saving}>{saving ? "Saving..." : "Save Transaction"}</button>
             </div>
-            {formError && <p className="transaction-form-error" role="alert">{formError}</p>}
-            <p className="transaction-form-note">The backend creates the transaction ID, date, and Pending status.</p>
-          </form>
-        )}
+            {formError && (
+  <p className="transaction-form-error" role="alert">
+    {formError}
+  </p>
+)}
+
+<p className="transaction-form-note">
+  ML predictions use selected reference records from the credit-card dataset
+  for academic demonstration. The entered amount is stored separately.
+</p>
+</form>
+)}
 
         {statusError && <p className="transaction-status-error" role="alert">{statusError}</p>}
         <div className="transactions-table">
@@ -218,20 +237,23 @@ function Transactions() {
               <span>{transaction.date}, {transaction.time}</span>
               <span>{transaction.method}</span>
               <span>{transaction.risk}</span>
-              <span>
-                <select
-                  className="transaction-status-select"
-                  aria-label={`Status for ${transaction.id}`}
-                  value={transaction.status}
-                  disabled={updatingIds.has(transaction.id)}
-                  onChange={(event) => handleStatusChange(transaction.id, event.target.value)}
-                >
-                  <option value="Pending">Pending</option>
-                  <option value="Investigating">Investigating</option>
-                  <option value="Reviewing">Reviewing</option>
-                  <option value="Completed">Completed</option>
-                </select>
-              </span>
+             <span>
+  <select
+    className="transaction-status-select"
+    aria-label={`Status for ${transaction.id}`}
+    value={transaction.status}
+    disabled={updatingIds.has(transaction.id)}
+    onChange={(event) =>
+      handleStatusChange(transaction.id, event.target.value)
+    }
+  >
+    <option value="Pending">Pending</option>
+    <option value="Investigating">Investigating</option>
+    <option value="Reviewing">Reviewing</option>
+    <option value="Completed">Completed</option>
+  </select>
+</span>
+  
             </div>
           ))}
         </div>

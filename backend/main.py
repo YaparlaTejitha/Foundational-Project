@@ -125,10 +125,10 @@ def health_check():
     return {
         "status": "healthy",
         "application": "AEGISAI",
-        "model": "Random Forest",
+        "model": "Logistic Regression",
+        "preprocessing": "StandardScaler",
         "threshold": THRESHOLD
     }
-
 
 # --------------------------------
 # FRAUD PREDICTION API

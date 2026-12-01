@@ -154,5 +154,5 @@ with open(threshold_path, "w") as file:
     )
 
 print("\nModel saved successfully!")
-print("Model:", model_path)
+print("Model:", model_path)---
 print("Configuration:", threshold_path)

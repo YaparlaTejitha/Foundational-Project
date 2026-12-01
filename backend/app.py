@@ -10,7 +10,8 @@ from flask import Flask, jsonify, request, session
 from flask_session import Session
 from werkzeug.security import generate_password_hash, check_password_hash
 import os
-
+import pandas as pd
+import requests
 app = Flask(__name__)
 
 app.config.update(
@@ -25,7 +26,8 @@ app.config.update(
 Session(app)
 
 DATABASE_PATH = Path(__file__).with_name("aegisai.db")
-DATABASE_PATH = Path(__file__).with_name("aegisai.db")
+DATASET_PATH = Path(__file__).parent / "dataset" / "creditcard.csv"
+FASTAPI_PREDICTION_URL = "http://127.0.0.1:8000/api/predict"
 
 SAMPLE_TRANSACTIONS = [
     ("TXN003", "CUS001", "₹80,000", "29 Oct 2026", "10:30 AM", "UPI", 92, "Pending"),
@@ -37,8 +39,35 @@ SAMPLE_TRANSACTIONS = [
 
 ALLOWED_METHODS = {"UPI", "Card", "Net Banking"}
 ALLOWED_STATUSES = {"Pending", "Investigating", "Reviewing", "Completed"}
+def get_dataset_prediction():
+    """Generate a prediction using an automatic dataset reference."""
 
+    dataset = pd.read_csv(DATASET_PATH)
 
+    # Select a reference record automatically.
+    sample = dataset.iloc[0]
+
+    feature_names = [
+        "Time", *[f"V{i}" for i in range(1, 29)], "Amount"
+    ]
+
+    features = {
+        name: float(sample[name])
+        for name in feature_names
+    }
+
+    response = requests.post(
+        FASTAPI_PREDICTION_URL,
+        json=features,
+        timeout=15,
+    )
+
+    response.raise_for_status()
+
+    result = response.json()
+    result["transaction_features"] = features
+
+    return result
 def get_connection():
     connection = sqlite3.connect(DATABASE_PATH)
     connection.row_factory = sqlite3.Row
@@ -250,9 +279,10 @@ def get_high_risk_alerts():
         connection.close()
 
 
+
 @app.post("/api/transactions")
 def create_transaction():
-    """Create an illustrative dashboard transaction."""
+    """Create a transaction and generate an ML prediction."""
 
     payload = request.get_json(silent=True)
 
@@ -262,7 +292,7 @@ def create_transaction():
     customer = payload.get("customer")
     method = payload.get("method")
     amount = payload.get("amount")
-    risk = payload.get("risk")
+    sample_type = payload.get("sample_type", "LEGITIMATE")
 
     if not isinstance(customer, str) or not customer.strip() or len(customer.strip()) > 40:
         return jsonify({"error": "Enter a valid customer ID."}), 400
@@ -273,19 +303,41 @@ def create_transaction():
     if isinstance(amount, bool) or not isinstance(amount, int) or amount <= 0:
         return jsonify({"error": "Amount must be a positive whole number."}), 400
 
-    if isinstance(risk, bool) or not isinstance(risk, int) or not 0 <= risk <= 100:
-        return jsonify({"error": "Risk score must be between 0 and 100."}), 400
+    if sample_type not in {"LEGITIMATE", "FRAUD"}:
+        return jsonify({"error": "Choose a valid demo sample."}), 400
+
+    try:
+        result = get_dataset_prediction(sample_type)
+
+    except requests.RequestException:
+        return jsonify({
+            "error": "Could not connect to the FastAPI prediction service. Check that port 8000 is running."
+        }), 503
+
+    except (ValueError, KeyError, OSError) as error:
+        return jsonify({"error": str(error)}), 500
+
+    prediction = result["prediction"]
+    is_fraud = result["is_fraud"]
+    probability = result["fraud_probability"]
+    risk_score = result["risk_score"]
+    risk_level = result["risk_level"]
+    threshold = result["threshold"]
+    features = result["transaction_features"]
 
     now = datetime.now()
+    transaction_id = f"TXN-{uuid4().hex[:8].upper()}"
+    prediction_id = f"AI-{uuid4().hex[:10].upper()}"
+    created_at = now.isoformat(timespec="seconds")
 
     transaction = (
-        f"TXN-{uuid4().hex[:8].upper()}",
+        transaction_id,
         customer.strip(),
         format_rupees(amount),
         now.strftime("%d %b %Y"),
         now.strftime("%I:%M %p").lstrip("0"),
         method,
-        risk,
+        round(risk_score),
         "Pending",
     )
 
@@ -301,15 +353,55 @@ def create_transaction():
             transaction,
         )
 
+        connection.execute(
+            """
+            INSERT INTO ai_predictions (
+                id, created_at, prediction, is_fraud,
+                fraud_probability, risk_score, risk_level,
+                threshold, transaction_features
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                prediction_id,
+                created_at,
+                prediction,
+                int(is_fraud),
+                probability,
+                risk_score,
+                risk_level,
+                threshold,
+                json.dumps(features),
+            ),
+        )
+
         connection.commit()
+
+    except sqlite3.Error:
+        connection.rollback()
+        return jsonify({"error": "Could not save the transaction and prediction."}), 500
 
     finally:
         connection.close()
 
-    return jsonify(dict(zip(
+    response = dict(zip(
         ("id", "customer", "amount", "date", "time", "method", "risk", "status"),
         transaction,
-    ))), 201
+    ))
+
+    response.update({
+        "prediction_id": prediction_id,
+        "prediction": prediction,
+        "fraud_probability": probability,
+        "risk_score": risk_score,
+        "risk_level": risk_level,
+        "threshold": threshold,
+        "dataset_sample_type": sample_type,
+        "message": "Transaction and AI prediction saved successfully."
+    })
+
+    return jsonify(response), 201
+
 
 
 @app.patch("/api/transactions/<transaction_id>")

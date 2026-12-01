@@ -121,30 +121,59 @@ function RiskMonitoring() {
           <Link to="/alerts"><button type="button">View Alerts</button></Link>
         </div>
 
-        <div className="risk-table">
-          <div className="risk-table-header">
-            <span>Transaction ID</span>
-            <span>Amount</span>
-            <span>Risk Score</span>
-            <span>Risk Level</span>
-            <span>Status</span>
-          </div>
+        
+<div className="risk-table-container">
+  <table className="risk-monitoring-table">
+    <thead>
+      <tr>
+        <th>Transaction ID</th>
+        <th>Amount</th>
+        <th>Risk Score</th>
+        <th>Risk Level</th>
+        <th>Status</th>
+      </tr>
+    </thead>
 
-          {loading && <div className="risk-table-row"><span>Loading...</span><span /><span /><span /><span /></div>}
-          {!loading && error && <div className="risk-table-row"><span>{error}</span><span /><span /><span /><span /></div>}
-          {!loading && !error && reviewItems.length === 0 && <div className="risk-table-row"><span>No transactions meet the review threshold.</span><span /><span /><span /><span /></div>}
-          {!loading && !error && reviewItems.map((item) => (
-            <div className="risk-table-row" key={item.id}>
-              <span>{item.id}</span>
-              <span>{item.amount}</span>
-              <span>{item.risk}</span>
-              <span className={Number(item.risk) >= 90 ? "risk-critical" : "risk-high"}>
-                {Number(item.risk) >= 90 ? "Critical" : "High"}
-              </span>
-              <span>{item.status}</span>
-            </div>
-          ))}
-        </div>
+    <tbody>
+      {loading && (
+        <tr>
+          <td colSpan="5">Loading transactions...</td>
+        </tr>
+      )}
+
+      {!loading && error && (
+        <tr>
+          <td colSpan="5">{error}</td>
+        </tr>
+      )}
+
+      {!loading && !error && reviewItems.length === 0 && (
+        <tr>
+          <td colSpan="5">No transactions meet the review threshold.</td>
+        </tr>
+      )}
+
+      {!loading && !error && reviewItems.map((item) => (
+        <tr key={item.id}>
+          <td>{item.id}</td>
+          <td>{item.amount}</td>
+          <td>{item.risk}/100</td>
+          <td>
+            <span className={
+              Number(item.risk) >= 90
+                ? "risk-critical"
+                : "risk-high"
+            }>
+              {Number(item.risk) >= 90 ? "Critical" : "High"}
+            </span>
+          </td>
+          <td>{item.status}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
       </div>
 
       <div className="dashboard-box risk-score-box">
